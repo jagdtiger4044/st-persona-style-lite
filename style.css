@@ -1,0 +1,13 @@
+#psl-controls{display:flex;gap:.4em;align-items:center;flex:0 0 auto;padding:1px 0 3px;max-width:100%;font-size:.85em}
+#psl-controls select{flex:0 1 auto;min-width:0;max-width:min(46%,14em);padding:.2em .35em;border-radius:.45em;color:var(--SmartThemeBodyColor);background:var(--SmartThemeBlurTintColor);border:1px solid var(--SmartThemeBorderColor)}
+#psl-dialog{color:var(--SmartThemeBodyColor,#eaeaea);background:var(--SmartThemeBlurTintColor,#222);border:1px solid var(--SmartThemeBorderColor,#555);border-radius:.65em;max-width:min(35rem,94vw);width:100%;padding:1em;max-height:90dvh;overflow:auto}
+#psl-dialog::backdrop{background:#0007}
+#psl-dialog label{display:grid;gap:.22em;margin:.55em 0}
+#psl-dialog textarea,#psl-dialog input{width:100%;box-sizing:border-box}
+#psl-dialog textarea{min-height:4em;resize:vertical}
+#psl-dialog #psl-output{min-height:7em}
+#psl-dialog .psl-actions{display:flex;gap:.5em;flex-wrap:wrap;justify-content:flex-end;margin-top:.7em}
+#psl-dialog .psl-tip,#psl-status{font-size:.85em;margin:.3em 0}
+#psl-dialog #psl-status{min-height:1.1em;overflow-wrap:anywhere}
+
+#psl-dialog [hidden]{display:none!important}
