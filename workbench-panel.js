@@ -1,5 +1,5 @@
-import {SECTIONS, personaChoices, newProfile, snapshot, partText, personaText, storyText, sectionMessages, isMulti, picked} from './profile.js?v=1.3.1';
-import {listModels, generate} from './api-v130.js?v=1.3.1';
+import {SECTIONS, personaChoices, newProfile, snapshot, partText, personaText, storyText, sectionMessages, isMulti, picked, INTIMACY_CHOICES} from './profile.js?v=1.3.2';
+import {listModels, generate} from './api-v130.js?v=1.3.2';
 function el(tag, cls='',txt=''){
   const n=document.createElement(tag);if(cls)n.className=cls;if(txt)n.textContent=txt;return n;
 }
@@ -16,7 +16,7 @@ export function mountWorkbench(host){
   const dlg=el('dialog');dlg.id='psl-dialog';
   const shell=el('div','psl-shell'), header=el('div','psl-heading'), heading=el('div'), close=button('×','psl-close');
   close.setAttribute('aria-label','关闭');
-  heading.append(el('span','psl-kicker','玩法档案 · v1.3.1'),el('h2','','先定故事，再捏主角'),el('p','','题题可跳过。旧档案可以只改一题，再另存一份。'));
+  heading.append(el('span','psl-kicker','玩法档案 · v1.3.2'),el('h2','','先定故事，再捏主角'),el('p','','题题可跳过。旧档案可以只改一题，再另存一份。'));
   header.append(heading,close);
   const body=el('div','psl-body'), library=el('select'), libraryRow=el('div','psl-row'), stepper=el('select');
   library.setAttribute('aria-label','读取档案');stepper.setAttribute('aria-label','跳到某一题');
@@ -97,6 +97,30 @@ export function mountWorkbench(host){
     if(saving||!confirmSwitch())return;
     cancelWork();dlg.close();
   }
+  function renderIntimacy(){
+    const box=el('details','psl-settings');
+    const values=profile.intimacy;
+    const open=Boolean(values.picks.length||values.note);
+    box.open=open;
+    const summary=el('summary','','成人亲密偏好（NSFW，选填）');
+    const hint=el('p','psl-sub','只记录这位成年主角的偏好和边界，不规定故事要怎么写。这里独立保存，不会被「AI 起草本题」覆盖。');
+    const fs=el('fieldset','psl-options'),chips=el('div','psl-chips');
+    fs.append(el('legend','','主角在亲密关系中更在意什么？（可多选）'),chips);
+    for(const choice of INTIMACY_CHOICES){
+      const chip=button(choice,'psl-chip');
+      chip.setAttribute('aria-pressed',String(values.picks.includes(choice)));
+      chip.addEventListener('click',()=>{
+        values.picks=values.picks.includes(choice)?values.picks.filter(x=>x!==choice):[...values.picks,choice];
+        chip.setAttribute('aria-pressed',String(values.picks.includes(choice)));edited=true;
+      });
+      chips.append(chip);
+    }
+    const note=el('textarea');note.rows=2;note.maxLength=1000;note.value=values.note;
+    note.placeholder='也可以只填这一栏，写下想保留的偏好、相处方式或边界';
+    note.addEventListener('input',()=>{values.note=note.value;edited=true;});
+    box.append(summary,hint,fs,field('主角的亲密偏好补充（选填）',note));
+    return box;
+  }
   function render(){
     card.replaceChildren();stepper.value=String(page);
     back.disabled=!page;next.hidden=page===last;save.hidden=page!==last;
@@ -165,6 +189,7 @@ export function mountWorkbench(host){
     });
     row.append(ai);
     card.append(field('我的补充（选填）',note),row,field('本题正文（可编辑）',draft));
+    if(section.id==='persona')card.append(renderIntimacy());
   }
   library.addEventListener('change',()=>{
     if(!confirmSwitch()){library.value=origin;return;}
