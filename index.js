@@ -1,9 +1,9 @@
-import { KEY, STYLE_PROMPT_KEY, MAX_STYLE, MAX_PERSONA, clean, titleOf, literalMacros, readStyle, stylePrompt, generateGemini } from './core.js';
+import { KEY, STYLE_PROMPT_KEY, literalMacros, readStyle, stylePrompt } from './core.js';
+import {mountWizard} from './panel.js';
 import { default_user_avatar, getRequestHeaders, extension_prompt_types, extension_prompt_roles } from '/script.js';
 import { initPersona, getUserAvatars, setUserAvatar, setPersonaLockState, persona_description_positions } from '/scripts/personas.js';
 
 const FOLLOW = '@follow', DEFAULT = '@default', MANAGE = '@manage', NATIVE = '@native';
-const SESSION_KEY = KEY + ':gemini';
 const ctx = () => globalThis.SillyTavern?.getContext?.();
 function activeChat(c) {
     const id = c?.getCurrentChatId?.();
@@ -14,7 +14,7 @@ function randomId() {
     if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
     return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
 }
-let selectors, dialog, working = false, pending = null, panel = null;
+let selectors, working = false;
 function settings(c = ctx()) {
     const all = c.extensionSettings;
     if (!all[KEY] || typeof all[KEY] !== 'object') all[KEY] = {};
@@ -22,15 +22,11 @@ function settings(c = ctx()) {
     if (!Array.isArray(prefs.styles)) prefs.styles = [];
     return prefs;
 }
-function setStatus(msg, isError = false) {
-    const node = dialog?.querySelector('#psl-status');
-    if (node) { node.textContent = msg; node.setAttribute('role', isError ? 'alert' : 'status'); }
-}
 function report(error) {
     const msg = error instanceof Error ? error.message : String(error || '操作未完成。');
-    if (dialog?.open) setStatus(msg, true);
+    if (wizard?.node.open) wizard.status(msg,true);
     else if (globalThis.toastr?.warning) globalThis.toastr.warning(msg);
-    else console.warn('[人设与风格]', msg);
+    else console.warn('[人设与风格]',msg);
 }
 function selectOption(select, value, label) {
     const item = document.createElement('option');
@@ -144,108 +140,34 @@ function uiSelect(label) {
     n.setAttribute('aria-label', label);
     return n;
 }
-function showPanel(mode) {
-    const c = ctx(), chatId = activeChat(c);
-    if (!chatId) return;
-    const prefs = settings(c);
-    const style = mode === 'style' ? readStyle(prefs,c.chatMetadata) : null;
-    panel = {mode, chatId, styleId:style?.id || null};
-    const el = id => dialog.querySelector('#psl-' + id);
-    el('heading').textContent = mode === 'style' ? '故事风格' : '新建人设';
-    el('tip').textContent = mode === 'style' ? '只写希望故事怎么写，不写玩家是谁。可手写，也可用 Gemini 整理。' : '只写玩家在这局是谁。可手写，也可用 Gemini 起草；保存会新建酒馆原生人设。';
-    el('name').value = style?.name || '';
-    el('notes').value = '';
-    el('output').value = style?.text || '';
-    el('output').maxLength = mode === 'style' ? MAX_STYLE : MAX_PERSONA;
-    el('update').hidden = !style;
-    el('model').value = prefs.model || '';
-    try { el('key').value = sessionStorage.getItem(SESSION_KEY) || ''; } catch { el('key').value = ''; }
-    el('api').open = false;
-    setStatus('');
-    dialog.showModal();
-}
-function createDialog() {
-    const node = document.createElement('dialog');
-    node.id = 'psl-dialog';
-    node.setAttribute('aria-labelledby','psl-heading');
-    node.innerHTML = `
-<h3 id="psl-heading"></h3><p id="psl-tip" class="psl-tip"></p>
-<label>名称<input id="psl-name" maxlength="60" autocomplete="off"></label>
-<label>写几句要求（不用 AI 可跳过）<textarea id="psl-notes" maxlength="4000"></textarea></label>
-<button id="psl-generate" type="button">用 Gemini 起草</button>
-<details id="psl-api"><summary>Gemini 设置</summary>
-<label>模型 ID<input id="psl-model" placeholder="gemini-…" maxlength="120" autocomplete="off"></label>
-<label>API Key（仅此浏览器标签页会话记住）<input id="psl-key" type="password" autocomplete="off"></label>
-<p class="psl-tip">只把上面手填的要求发给 Google；不会发送聊天室历史、角色卡或世界书。</p>
-</details>
-<label>可编辑正文<textarea id="psl-output"></textarea></label>
-<div id="psl-status" role="status" aria-live="polite"></div>
-<div class="psl-actions"><button id="psl-close" type="button">关闭</button><button id="psl-update" type="button" hidden>保存修改</button><button id="psl-save" type="button">另存并使用</button></div>`;
-    document.body.append(node);
-    const el = id => node.querySelector('#psl-' + id);
-    const stop = () => { pending?.abort(); pending = null; };
-    node.addEventListener('close', stop);
-    node.addEventListener('cancel', e => { if (working) e.preventDefault(); });
-    el('close').addEventListener('click', () => { if (!working) node.close(); });
-    el('generate').addEventListener('click', async () => {
-        if (!panel || working || pending) return;
-        const here = panel;
-        const a = new AbortController();
-        const timer = setTimeout(() => a.abort(), 75000);
-        pending = a;
-        const model = clean(el('model').value,120), apiKey = el('key').value.trim();
-        if (!model || !apiKey) el('api').open = true;
-        el('generate').disabled = true;
-        setStatus('正在起草，不会自动保存…');
-        try {
-            const text = await generateGemini({mode:here.mode, notes:el('notes').value, model, apiKey, signal:a.signal});
-            const c = ctx();
-            settings(c).model = model;
+let wizard;
+async function saveWizard({panel: here,overwrite,name,text}) {
+    if (here.chatId !== activeChat(ctx())) throw new Error('聊天已切换，未保存。');
+    working = true;refresh();
+    try {
+        if(here.mode==='persona'){
+            const avatar=await createNativePersona({name,text});
+            if(activeChat(ctx())!==here.chatId)return '已另存到酒馆人设库。聊天已切换，未自动使用。';
+            try {await usePersona('p:'+avatar,here.chatId);}
+            catch(e){return '已另存到酒馆人设库，但未自动使用：'+e.message;}
+        }else{
+            const c=ctx(),prefs=settings(c);
+            const ix=overwrite?prefs.styles.findIndex(x=>x?.id===here.styleId):-1;
+            if(overwrite&&ix<0)throw new Error('原风格已不存在，请选「另存并使用」。');
+            const id=ix<0?randomId():prefs.styles[ix].id;
+            const row={id,name,text};
+            if(ix<0)prefs.styles.push(row);else prefs.styles[ix]=row;
             c.saveSettingsDebounced();
-            try { sessionStorage.setItem(SESSION_KEY,apiKey); } catch {}
-            if (dialog.open && panel === here && pending === a) {
-                el('output').value = text;
-                setStatus('草稿已生成，检查后再保存。');
-            }
-        } catch (e) { if (node.open && panel === here) report(e.name === 'AbortError' ? '这次请求已停止或超时。' : e); }
-        finally { clearTimeout(timer); if (pending === a) pending = null; if (!pending) el('generate').disabled = false; }
-    });
-    async function save(overwrite) {
-        if (!panel || pending || working) return;
-        const here = panel;
-        if (here.chatId !== activeChat(ctx())) { report(new Error('聊天已切换，未保存。')); return; }
-        const name = titleOf(el('name').value);
-        const text = clean(el('output').value, here.mode === 'style' ? MAX_STYLE : MAX_PERSONA);
-        if (!name || !text) { setStatus('请先填写名称和正文。', true); return; }
-        working = true; refresh(); el('save').disabled = el('update').disabled = true;
-        setStatus('正在保存…');
-        try {
-            if (here.mode === 'persona') {
-                const avatar = await createNativePersona({name,text});
-                if (activeChat(ctx()) !== here.chatId) {
-                    setStatus('已另存到酒馆人设库。聊天已切换，未自动使用。');
-                    return;
-                }
-                try { await usePersona('p:' + avatar, here.chatId); }
-                catch (error) { setStatus('已另存到酒馆人设库，但未自动使用：' + error.message,true); return; }
-            } else {
-                const c = ctx(), prefs = settings(c);
-                const ix = overwrite ? prefs.styles.findIndex(x => x?.id === here.styleId) : -1;
-                if (overwrite && ix < 0) throw new Error('原风格已不存在。请选「另存并使用」。');
-                const id = ix < 0 ? randomId() : prefs.styles[ix].id;
-                const row = {id,name,text};
-                if (ix < 0) prefs.styles.push(row); else prefs.styles[ix] = row;
-                c.saveSettingsDebounced();
-                try { await useStyle(id,here.chatId); }
-                catch (error) { setStatus('风格已保存，但未应用到聊天：' + error.message,true); return; }
-            }
-            node.close();
-        } catch (e) { report(e); }
-        finally { working = false; refresh(); el('save').disabled = el('update').disabled = false; }
-    }
-    el('save').addEventListener('click', () => void save(false));
-    el('update').addEventListener('click', () => void save(true));
-    return node;
+            try{await useStyle(id,here.chatId);}
+            catch(e){return '风格已保存，但未应用到聊天：'+e.message;}
+        }
+        return '';
+    }finally{working=false;refresh();}
+}
+function showPanel(mode){
+    const c=ctx(),chatId=activeChat(c);
+    if(!chatId)return;
+    wizard.open({mode,chatId,style:mode==='style'?readStyle(settings(c),c.chatMetadata):null});
 }
 function mount() {
     const c = ctx();
@@ -261,7 +183,11 @@ function mount() {
     selectors = {persona:p,style:s};
     box.append(p,s);
     form.before(box);
-    dialog = createDialog();
+    wizard = mountWizard({
+       getModel:()=>settings(ctx()).model,
+       setModel:(m)=>{const c=ctx();settings(c).model=m;c.saveSettingsDebounced();},
+       onSave:saveWizard,
+    });
     p.addEventListener('change', async () => {
         const value = p.value;
         if (value === MANAGE) { refresh(); showPanel('persona'); return; }

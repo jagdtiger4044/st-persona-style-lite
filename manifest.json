@@ -5,6 +5,6 @@
   "optional": [],
   "js": "index.js",
   "css": "style.css",
-  "version": "1.0.0",
-  "description": "用两个独立下拉选择本聊天的人设和故事风格；按需用 Gemini 生成，不改变主聊天模型。"
+  "version": "1.1.0",
+  "description": "双下拉选择人设与风格，分步多选问答，可用 Gemini 提议选项并整理草稿。"
 }

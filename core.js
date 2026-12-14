@@ -24,14 +24,18 @@ export function generationMessages(mode, notes) {
     const style = '你是虚构故事的叙事风格编辑。把明确的喜好整理为简明可执行的中文风格说明，最多 6 条：基调、叙事节奏、文笔、对白与描写重心、互动方式和已明确的雷区。不要生成玩家身份、名字、经历或故事正文；不要凭空推断真实用户。仅输出简短可编辑的风格说明，不输出思维过程、不用代码块。';
     return [{role:'system',content: mode === 'style' ? style : persona},{role:'user',content:ask}];
 }
-export async function generateGemini({mode, notes, model, apiKey, signal}, fetcher = fetch) {
+export async function geminiText({messages, model, apiKey, signal, limit=5000}, fetcher = fetch) {
     const selected = clean(model, 120).replace(/^models\//, '');
     if (!/^gemini-[A-Za-z0-9._-]+$/i.test(selected)) throw new Error('请填写账号可用的 Gemini 模型 ID（gemini-…）。');
     if (!String(apiKey || '').trim()) throw new Error('请先填 Gemini API Key。');
-    const response = await fetcher(BASE, {method:'POST', signal, headers:{'Content-Type':'application/json', Authorization:'Bearer ' + String(apiKey).trim()}, body:JSON.stringify({model:selected, messages:generationMessages(mode, notes)})});
+    const response = await fetcher(BASE, {method:'POST', signal, headers:{'Content-Type':'application/json', Authorization:'Bearer ' + String(apiKey).trim()}, body:JSON.stringify({model:selected, messages})});
     if (!response.ok) throw new Error('Gemini 请求未成功（HTTP ' + response.status + '），请检查 Key、模型权限或配额。');
     const result = await response.json();
     const content = result?.choices?.[0]?.message?.content;
     if (typeof content !== 'string' || !content.trim()) throw new Error('Gemini 没返回可保存的文本。可调整要求后再试。');
-    return clean(content, mode === 'style' ? MAX_STYLE : MAX_PERSONA);
+    return clean(content, limit);
+}
+
+export async function generateGemini({mode, notes, model, apiKey, signal}, fetcher=fetch) {
+  return geminiText({messages:generationMessages(mode,notes),model,apiKey,signal,limit:mode==='style'?MAX_STYLE:MAX_PERSONA},fetcher);
 }
