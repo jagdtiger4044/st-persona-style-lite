@@ -28,25 +28,36 @@ const roles=[
   [/奇幻|魔法|异世界/u,['四处游历的学徒','流亡的使节','城镇守夜人','替人解咒的旅者']],
   [/科幻|未来|星际/u,['边境飞船技师','失联站点调查员','旧城区维修员','独立数据档案员']],
 ];
+// Unrelated preferences can coexist; theme, main identity and primary pace are single choices.
+const SINGLE_FIRST=new Set(['theme','persona','pace']);
+export const isMulti=(section,index)=>index!==0||!SINGLE_FIRST.has(section.id);
+export function picked(part,section,index){
+  const value=part?.picks?.[index];
+  const values=(Array.isArray(value)?value:[value]).filter(x=>typeof x==='string').map(x=>trim(x,100)).filter(Boolean);
+  return [...new Set(values)].slice(0,isMulti(section,index)?24:1);
+}
+function answer(part,section,index,skipFollowCard=false){
+  return picked(part,section,index).filter(x=>!skipFollowCard||x!=='跟随角色卡').join('、');
+}
 export function personaChoices(profile){
   const theme=profile?.parts?.theme;
-  const context=[theme?.picks?.[0],theme?.note,theme?.text].join(' ');
+  const context=[answer(theme,SECTIONS[0],0),theme?.note,theme?.text].join(' ');
   return roles.find(([k])=>k.test(context))?.[1]??['初来乍到的外来者','身怀旧事的行家','表面普通、另有身份','带着任务来的人'];
 }
 export function newProfile(name=''){
-  return {name,personaMode:'native',parts:Object.fromEntries(SECTIONS.map(s=>[s.id,{picks:['',''],note:'',text:''}]))};
+  return {name,personaMode:'native',parts:Object.fromEntries(SECTIONS.map(s=>[s.id,{picks:[[],[]],note:'',text:''}]))};
 }
 export function partText(part, section){
   if(!part) return '';
   if(trim(part.text)) return trim(part.text);
-  return trim([...section.qs.map(([q],i)=>part.picks?.[i]&&part.picks[i]!=='跟随角色卡'?q+' '+part.picks[i]:''),part.note].filter(Boolean).join('\n'));
+  return trim([...section.qs.map(([q],i)=>{const a=answer(part,section,i,true);return a?q+' '+a:'';}),part.note].filter(Boolean).join('\n'));
 }
 export function snapshot(profile) {
   const result=newProfile(trim(profile.name,60));
   result.personaMode=['native','card','custom'].includes(profile.personaMode)?profile.personaMode:'native';
   for(const s of SECTIONS){
     const p=profile.parts?.[s.id];
-    result.parts[s.id]={picks:[0,1].map(i=>trim(p?.picks?.[i],100)),note:trim(p?.note),text:trim(p?.text)};
+    result.parts[s.id]={picks:s.qs.map((_,i)=>picked(p,s,i)),note:trim(p?.note),text:trim(p?.text)};
   }
   return result;
 }
@@ -61,7 +72,7 @@ export function storyText(profile){
 }
 export function sectionMessages(profile,s){
   const p=profile.parts[s.id];
-  const answers=s.qs.map(([q],i)=>p.picks[i]?q+' '+p.picks[i]:'').filter(Boolean).join('\n');
+  const answers=s.qs.map(([q],i)=>{const a=answer(p,s,i);return a?q+' '+a:'';}).filter(Boolean).join('\n');
   return [
     {role:'system',content:'你是虚构角色扮演设定编辑。只写指定栏目，输出一段可直接编辑的简短中文正文，不输出思考过程、不代替玩家做决定、不覆盖角色卡事实或协议。题材和其余栏是背景，只用于保持一致，不要复述或重写。先遵守本栏的新答案和补充，没说的偏好不要当作已确认；可对虚构身份给一个可修改的方向。'},
     {role:'user',content:'要重写的栏目：'+s.title+'\n本栏新答案：\n'+answers+'\n本栏补充：'+trim(p.note,2000)+'\n本栏旧稿（仅供参考，如冲突以新答案为准）：'+trim(p.text,1600)+'\n其他栏目（只作背景）：\n'+SECTIONS.filter(x=>x.id!==s.id&&(x.id!=='persona'||profile.personaMode==='custom')).map(x=>x.title+'：'+trim(partText(profile.parts[x.id],x),450)).join('\n')}

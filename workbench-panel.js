@@ -1,5 +1,5 @@
-import {SECTIONS, personaChoices, newProfile, snapshot, partText, personaText, storyText, sectionMessages} from './profile.js?v=1.3.0';
-import {listModels, generate} from './api-v130.js?v=1.3.0';
+import {SECTIONS, personaChoices, newProfile, snapshot, partText, personaText, storyText, sectionMessages, isMulti, picked} from './profile.js?v=1.3.1';
+import {listModels, generate} from './api-v130.js?v=1.3.1';
 function el(tag, cls='',txt=''){
   const n=document.createElement(tag);if(cls)n.className=cls;if(txt)n.textContent=txt;return n;
 }
@@ -16,7 +16,7 @@ export function mountWorkbench(host){
   const dlg=el('dialog');dlg.id='psl-dialog';
   const shell=el('div','psl-shell'), header=el('div','psl-heading'), heading=el('div'), close=button('×','psl-close');
   close.setAttribute('aria-label','关闭');
-  heading.append(el('span','psl-kicker','玩法档案 · v1.3'),el('h2','','先定故事，再捏主角'),el('p','','题题可跳过。旧档案可以只改一题，再另存一份。'));
+  heading.append(el('span','psl-kicker','玩法档案 · v1.3.1'),el('h2','','先定故事，再捏主角'),el('p','','题题可跳过。旧档案可以只改一题，再另存一份。'));
   header.append(heading,close);
   const body=el('div','psl-body'), library=el('select'), libraryRow=el('div','psl-row'), stepper=el('select');
   library.setAttribute('aria-label','读取档案');stepper.setAttribute('aria-label','跳到某一题');
@@ -126,16 +126,20 @@ export function mountWorkbench(host){
     for(const [i,[question,choices]] of section.qs.entries()){
       const fs=el('fieldset','psl-options'), chips=el('div','psl-chips');
       const values=section.id==='persona'&&i===0?personaChoices(profile):choices;
-      for(const choice of new Set([...values,...(part.picks[i]?[part.picks[i]]:[])])){
-        const chip=button(choice,'psl-chip');chip.setAttribute('aria-pressed',String(part.picks[i]===choice));
+      const multiple=isMulti(section,i);
+      for(const choice of new Set([...values,...picked(part,section,i)])){
+        const chip=button(choice,'psl-chip');
+        chip.setAttribute('aria-pressed',String(picked(part,section,i).includes(choice)));
         chip.addEventListener('click',()=>{
-          part.picks[i]=part.picks[i]===choice?'':choice;edited=true;
-          for(const b of chips.children)b.setAttribute('aria-pressed',String(b.textContent===part.picks[i]));
+          const previous=picked(part,section,i), selected=previous.includes(choice);
+          part.picks[i]=selected?previous.filter(x=>x!==choice):multiple?[...previous,choice]:[choice];
+          edited=true;
+          for(const b of chips.children)b.setAttribute('aria-pressed',String(part.picks[i].includes(b.textContent)));
           if(part.text)say('本题有旧正文。可以点 AI 重写，或在下面直接改正文。');
         });
         chips.append(chip);
       }
-      fs.append(el('legend','',question),chips);card.append(fs);
+      fs.append(el('legend','',question+(multiple?'（可多选）':'（单选）')),chips);card.append(fs);
     }
     const note=el('textarea');note.rows=2;note.maxLength=6000;note.value=part.note;note.placeholder='可留空，也可以写你自己的方向';
     const draft=el('textarea');draft.rows=3;draft.maxLength=6000;draft.value=part.text;draft.placeholder='可直接写；留空时保留上面的选项和补充';
