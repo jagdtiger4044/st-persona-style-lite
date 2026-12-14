@@ -3,8 +3,8 @@
   "loading_order": 50,
   "requires": [],
   "optional": [],
-  "js": "index.js",
-  "css": "style.css",
-  "version": "1.1.0",
+  "js": "studio.js",
+  "css": "studio.css",
+  "version": "1.2.0",
   "description": "双下拉选择人设与风格，分步多选问答，可用 Gemini 提议选项并整理草稿。"
 }

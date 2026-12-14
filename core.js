@@ -1,7 +1,7 @@
 export const KEY = 'persona_style_lite';
 export const STYLE_PROMPT_KEY = KEY + ':story_style';
 export const BASE = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-export const MAX_STYLE = 1200;
+export const MAX_STYLE = 6000;
 export const MAX_PERSONA = 5000;
 export const clean = (value, max) => String(value ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max);
 export const literalMacros = value => String(value).replace(/{{/g, '｛｛').replace(/}}/g, '｝｝');
@@ -21,7 +21,7 @@ export function generationMessages(mode, notes) {
     const ask = clean(notes, 4000);
     if (!ask) throw new Error('先写几句要求。');
     const persona = '你是虚构故事的人设编辑。生成玩家角色档案：身份、说话与行事特点、动机、可选背景和明确边界。不得把故事节奏或文风偏好写成人物身份；不替玩家决定之后的行动。仅输出可编辑的中文人设正文，不输出思维过程、不补造真实用户信息、不要包装代码块。';
-    const style = '你是虚构故事的叙事风格编辑。把明确的喜好整理为简明可执行的中文风格说明，最多 6 条：基调、叙事节奏、文笔、对白与描写重心、互动方式和已明确的雷区。不要生成玩家身份、名字、经历或故事正文；不要凭空推断真实用户。仅输出简短可编辑的风格说明，不输出思维过程、不用代码块。';
+    const style = '你是虚构故事的叙事风格编辑。把明确的喜好整理为简明可执行的中文风格说明，围绕已选方向整理基调、文笔、节奏、描写重心、互动方式、世界观偏好、感情与亲密节奏、雷区。未选择的维度可以留白。只保留必要细节，不能覆盖卡片的既定世界、身份或协议。不要生成玩家身份、名字、经历或故事正文；不要凭空推断真实用户。仅输出简短可编辑的风格说明，不输出思维过程、不用代码块。';
     return [{role:'system',content: mode === 'style' ? style : persona},{role:'user',content:ask}];
 }
 export async function geminiText({messages, model, apiKey, signal, limit=5000}, fetcher = fetch) {

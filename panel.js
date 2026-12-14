@@ -1,5 +1,5 @@
-import {KEY,clean,titleOf,MAX_STYLE,MAX_PERSONA,generateGemini} from './core.js';
-import {getSteps,normalizeDraft,answerLines,suggestIdeas} from './interview.js';
+import {KEY,clean,titleOf,MAX_STYLE,MAX_PERSONA,generateGemini} from './core.js?v=1.2.0';
+import {getSteps,normalizeDraft,answerLines,suggestIdeas} from './interview.js?v=1.2.0';
 const STORAGE_KEY=KEY+':gemini';
 const local = {
     get(k){try{return sessionStorage.getItem(k)}catch{return null}},
@@ -7,7 +7,7 @@ const local = {
     del(k){try{sessionStorage.removeItem(k)}catch{}},
 };
 
-export function mountWizard({getModel,setModel,onSave}) {
+export function mountWizard({getModel,setModel,onSave,switchLibraryMode}) {
   const node=document.createElement('dialog');
   node.id='psl-dialog';
   node.setAttribute('aria-labelledby','psl-heading');
@@ -15,7 +15,7 @@ export function mountWizard({getModel,setModel,onSave}) {
     '<div class="psl-shell">',
     '<header class="psl-heading"><div><div id="psl-kicker" class="psl-kicker">创作工作台</div><h2 id="psl-heading"></h2><p id="psl-tip"></p></div><button id="psl-close" class="psl-close" type="button" aria-label="关闭">×</button></header>',
     '<div class="psl-body">',
-    '<div id="psl-progress" class="psl-progress" aria-live="polite"></div>',
+    '<div id="psl-collection" class="psl-collection" hidden><label for="psl-mode">资料库</label><select id="psl-mode"><option value="persona">玩家人设</option><option value="style">故事风格</option></select></div><div id="psl-progress" class="psl-progress" aria-live="polite"></div>',
     '<section id="psl-questions" class="psl-card"><h3 id="psl-step-title"></h3><p id="psl-step-hint" class="psl-sub"></p><div id="psl-groups"></div>',
     '<label class="psl-field">我还有一点想补充 <span>选填</span><textarea id="psl-notes" maxlength="350" rows="2" placeholder="说半句也行。例：他不轻易道歉，但会把欠的人情记很久。"></textarea></label>',
     '<button id="psl-suggest" class="psl-button psl-outline" type="button">Gemini 再给几个选项</button></section>',
@@ -111,27 +111,30 @@ export function mountWizard({getModel,setModel,onSave}) {
     panel.step=Math.max(0,Math.min(panel.steps.length,index));
     render();cache();status('');
   }
-  function open({mode,chatId,style}){
-    const p={mode,chatId,styleId:style?.id||null,steps:getSteps(mode)};
+  function open({mode,chatId,style,existing,library=false}){
+    const p={mode,chatId,styleId:style?.id||null,steps:getSteps(mode),library};
     let stored;
     try{stored=JSON.parse(local.get(keyOf(p))||'null')}catch{}
-    p.draft=normalizeDraft(stored?.draft||{name:style?.name,result:style?.text},mode);
-    p.step=Number.isInteger(stored?.step)?Math.max(0,Math.min(p.steps.length,stored.step)):style?p.steps.length:0;
+    p.draft=normalizeDraft(stored?.draft||{name:style?.name||existing?.name,result:style?.text||existing?.text},mode);
+    p.step=Number.isInteger(stored?.step)?Math.max(0,Math.min(p.steps.length,stored.step)):style||existing?p.steps.length:0;
     panel=p;
-    $('kicker').textContent=mode==='style'?'叙事偏好':'玩家人设';
+    $('collection').hidden=!library; $('mode').value=mode;
+    $('save').textContent=chatId?'另存并使用':'保存到库';
+    $('kicker').textContent=(mode==='style'?'叙事偏好':'玩家人设')+' · v1.2';
     $('heading').textContent=mode==='style'?'这局怎么写':'这局我是谁';
     $('tip').textContent='选几个有感觉的方向就行。题题都能跳过，不用从白纸开始。';
     $('model').value=getModel()||'';
     $('key').value=local.get(STORAGE_KEY)||'';
     $('api').open=false;
-    status('');render();node.showModal();
+    status('');render();if(!node.open)node.showModal();
   }
   for(const input of ['name','notes','output'])$(input).addEventListener('input',cache);
+  $('mode').addEventListener('change',()=>{if(pending||saving){$('mode').value=panel.mode;return;}cache();switchLibraryMode?.($('mode').value);});
   $('next').addEventListener('click',()=>move(panel.step+1));
   $('skip').addEventListener('click',()=>move(panel.step+1));
   $('prev').addEventListener('click',()=>move(panel.step-1));
   $('direct').addEventListener('click',()=>move(panel.steps.length));
-  const progressButtons=['generate','suggest','next','skip','direct','prev','save','update'];
+  const progressButtons=['generate','suggest','next','skip','direct','prev','save','update','mode'];
   function busy(state){for(const id of progressButtons)$(id).disabled=state;}
   node.addEventListener('close',()=>{
     if(pending)pending.abort();

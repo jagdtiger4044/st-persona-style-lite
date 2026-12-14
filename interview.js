@@ -1,4 +1,4 @@
-import { clean, geminiText } from './core.js';
+import { clean, geminiText } from './core.js?v=1.2.0';
 
 const q = (id,label,options) => ({id,label,options});
 export const interviews = {
@@ -25,6 +25,10 @@ export const interviews = {
       q('pace','一轮大概推进多少？',['慢热铺垫','每轮一个有意义的变化','重点展开，过场带过','危机时加速，平时放缓']),
       q('focus','你更想看什么？',['人物对话与潜台词','动作、场景和气氛','决定带来的后果','关系变化与细节']),
     ]},
+    {title:'世界与关系', hint:'把它当作偏好，不替角色卡改世界设定，也不强行安排感情线。', groups:[
+      q('world','更想看怎样的世界？',['现实社会和日常细节','江湖规矩与人情','有明确规则的奇幻','世界设定随角色卡']),
+      q('relationship','关系希望怎么发展？',['顺其自然，不硬推感情线','先合作，再建立信任','成人关系重视双方同意','亲密部分留白']),
+    ]},
     {title:'交互与雷区', hint:'只记录你明确选择的事，没选的维持原样。', groups:[
       q('agency','希望模型怎么接你的话？',['不替玩家开口','停在需要玩家做决定的地方','不复述我的输入','多让 NPC 用行动回应']),
       q('avoid','有什么想避开？',['少用俗套转折','不要突然跳时间','不要没铺垫就改变关系','不把留白讲透']),
@@ -33,7 +37,7 @@ export const interviews = {
 };
 export const getSteps = mode => interviews[mode] || interviews.persona;
 export function normalizeDraft(raw,mode) {
-    const draft = {name:clean(raw?.name,60), result:clean(raw?.result,mode==='style'?1200:5000), picks:{}, notes:{}, extras:{}};
+    const draft = {name:clean(raw?.name,60), result:clean(raw?.result,mode==='style'?6000:5000), picks:{}, notes:{}, extras:{}};
     for (const [i,step] of getSteps(mode).entries()) {
         draft.notes[i] = clean(raw?.notes?.[i],350);
         for (const group of step.groups) {
