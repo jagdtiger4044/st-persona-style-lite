@@ -1,5 +1,5 @@
-import {SECTIONS, personaChoices, newProfile, snapshot, partText, personaText, storyText, sectionMessages, isMulti, picked, INTIMACY_CHOICES} from './profile.js?v=1.3.2';
-import {listModels, generate} from './api-v130.js?v=1.3.2';
+import {SECTIONS, personaChoices, newProfile, snapshot, partText, personaText, storyText, sectionMessages, isMulti, picked, INTIMACY_GROUPS} from './profile.js?v=1.4.0';
+import {listModels, generate} from './api-v130.js?v=1.4.0';
 function el(tag, cls='',txt=''){
   const n=document.createElement(tag);if(cls)n.className=cls;if(txt)n.textContent=txt;return n;
 }
@@ -16,11 +16,12 @@ export function mountWorkbench(host){
   const dlg=el('dialog');dlg.id='psl-dialog';
   const shell=el('div','psl-shell'), header=el('div','psl-heading'), heading=el('div'), close=button('×','psl-close');
   close.setAttribute('aria-label','关闭');
-  heading.append(el('span','psl-kicker','玩法档案 · v1.3.2'),el('h2','','先定故事，再捏主角'),el('p','','题题可跳过。旧档案可以只改一题，再另存一份。'));
+  heading.append(el('span','psl-kicker','玩法档案 · v1.4.0'),el('h2','','先定故事，再捏主角'),el('p','','题题可跳过。旧档案可以只改一题，再另存一份。'));
   header.append(heading,close);
   const body=el('div','psl-body'), library=el('select'), libraryRow=el('div','psl-row'), stepper=el('select');
   library.setAttribute('aria-label','读取档案');stepper.setAttribute('aria-label','跳到某一题');
-  libraryRow.append(library,stepper);
+  const remove=button('从库删除','psl-link');
+  libraryRow.append(library,stepper,remove);
   const progress=el('div','psl-progress'),card=el('div','psl-card'),status=el('div','psl-status');
   const api=el('details','psl-settings');
   const source=el('select'),endpoint=el('input'),key=el('input'),model=el('input'),models=el('select');
@@ -39,7 +40,8 @@ export function mountWorkbench(host){
   let profile=newProfile(), page=0, busy=null, saving=false, edited=false, origin='', apiConfig;
   const sessionKeys={google:'',custom:''};
   const loaded={google:[],custom:[]};
-  const last=SECTIONS.length;
+  const intimacyPage=SECTIONS.length, last=intimacyPage+1;
+  const intimacyTitle='成人亲密偏好（NSFW）';
   const say=(text='',bad=false)=>{status.setAttribute('role',bad?'alert':'status');status.textContent=text;};
   function refreshModels(){
     models.replaceChildren();opt(models,'','选择模型');
@@ -98,33 +100,41 @@ export function mountWorkbench(host){
     cancelWork();dlg.close();
   }
   function renderIntimacy(){
-    const box=el('details','psl-settings');
-    const values=profile.intimacy;
-    const open=Boolean(values.picks.length||values.note);
-    box.open=open;
-    const summary=el('summary','','成人亲密偏好（NSFW，选填）');
-    const hint=el('p','psl-sub','只记录这位成年主角的偏好和边界，不规定故事要怎么写。这里独立保存，不会被「AI 起草本题」覆盖。');
-    const fs=el('fieldset','psl-options'),chips=el('div','psl-chips');
-    fs.append(el('legend','','主角在亲密关系中更在意什么？（可多选）'),chips);
-    for(const choice of INTIMACY_CHOICES){
-      const chip=button(choice,'psl-chip');
-      chip.setAttribute('aria-pressed',String(values.picks.includes(choice)));
-      chip.addEventListener('click',()=>{
-        values.picks=values.picks.includes(choice)?values.picks.filter(x=>x!==choice):[...values.picks,choice];
-        chip.setAttribute('aria-pressed',String(values.picks.includes(choice)));edited=true;
-      });
-      chips.append(chip);
+    card.append(el('h3','',intimacyTitle),el('p','psl-sub','选填，只写虚构成年主角的相处偏好和边界，不规定故事必须出现什么场景。'));
+    if(profile.personaMode!=='custom'){
+      card.append(el('p','psl-sub','当前没有选「自订主角」，这题不会写入角色卡或酒馆现有人设。可以跳过，或回第二题切换人设模式。'));
+      return;
     }
-    const note=el('textarea');note.rows=2;note.maxLength=1000;note.value=values.note;
-    note.placeholder='也可以只填这一栏，写下想保留的偏好、相处方式或边界';
+    const values=profile.intimacy;
+    for(const [question,choices] of INTIMACY_GROUPS){
+      const fs=el('fieldset','psl-options'),chips=el('div','psl-chips');
+      fs.append(el('legend','',question+'（可多选）'),chips);
+      for(const choice of choices){
+        const chip=button(choice,'psl-chip');
+        chip.setAttribute('aria-pressed',String(values.picks.includes(choice)));
+        chip.addEventListener('click',()=>{
+          values.picks=values.picks.includes(choice)?values.picks.filter(x=>x!==choice):[...values.picks,choice];
+          chip.setAttribute('aria-pressed',String(values.picks.includes(choice)));edited=true;
+        });
+        chips.append(chip);
+      }
+      card.append(fs);
+    }
+    const note=el('textarea');note.rows=3;note.maxLength=1000;note.value=values.note;
+    note.placeholder='例如：熟悉之后才会主动靠近。不确定对方的意思时，先问一句，也愿意给对方时间。';
     note.addEventListener('input',()=>{values.note=note.value;edited=true;});
-    box.append(summary,hint,fs,field('主角的亲密偏好补充（选填）',note));
-    return box;
+    card.append(field('主角的亲密偏好补充（选填）',note),el('p','psl-sub','按你的原话另存，不发给生成用 API，也不会被「AI 起草本题」改写。'));
+  }
+  function refreshLibrary(id=''){
+    library.replaceChildren();opt(library,'','新建玩法档案');
+    for(const row of host.library())opt(library,row.id,row.label);
+    library.value=Array.from(library.options).some(o=>o.value===id)?id:'';
+    remove.hidden=!library.value.startsWith('p:');
   }
   function render(){
     card.replaceChildren();stepper.value=String(page);
     back.disabled=!page;next.hidden=page===last;save.hidden=page!==last;
-    progress.textContent=page===last?'预览 · 确认后另存':'第 '+(page+1)+' / '+last+' 题 · '+SECTIONS[page].title;
+    progress.textContent=page===last?'预览 · 确认后另存':'第 '+(page+1)+' / '+last+' 题 · '+(page===intimacyPage?intimacyTitle:SECTIONS[page].title);
     progress.style.setProperty('--psl-progress',100*(page+1)/(last+1)+'%');
     if(page===last){
       const name=el('input');name.value=profile.name;name.maxLength=60;name.placeholder='例如：慢热江湖';
@@ -137,6 +147,7 @@ export function mountWorkbench(host){
       card.append(summary,el('p','psl-sub','另存不会覆盖旧档案，也不会自动切换正在玩的聊天。'));
       return;
     }
+    if(page===intimacyPage){renderIntimacy();return;}
     const section=SECTIONS[page], part=profile.parts[section.id];
     card.append(el('h3','',section.title),el('p','psl-sub',section.help));
     if(section.id==='persona'){
@@ -189,11 +200,20 @@ export function mountWorkbench(host){
     });
     row.append(ai);
     card.append(field('我的补充（选填）',note),row,field('本题正文（可编辑）',draft));
-    if(section.id==='persona')card.append(renderIntimacy());
   }
   library.addEventListener('change',()=>{
     if(!confirmSwitch()){library.value=origin;return;}
-    cancelWork();origin=library.value;profile=snapshot(host.read(origin)||newProfile());edited=false;switchPage(0);
+    cancelWork();origin=library.value;remove.hidden=!origin.startsWith('p:');profile=snapshot(host.read(origin)||newProfile());edited=false;switchPage(0);
+  });
+  remove.addEventListener('click',()=>{
+    if(saving||!origin.startsWith('p:'))return;
+    const original=host.read(origin);
+    if(!original){say('这个档案已不在库中。',true);return;}
+    if(!globalThis.confirm('将「'+original.name+'」从玩法档案库删除？已应用的聊天保持原样，酒馆人设不会删除。'+(edited?' 本次未另存的改动也会放弃。':'')))return;
+    try{
+      host.remove(origin);cancelWork();refreshLibrary();origin='';profile=newProfile();edited=false;switchPage(0);
+      say('已从档案库移除。已应用的聊天不变。');
+    }catch(e){say(e.message,true);}
   });
   stepper.addEventListener('change',()=>{cancelWork();switchPage(Number(stepper.value));});
   close.addEventListener('click',dismiss);
@@ -212,11 +232,10 @@ export function mountWorkbench(host){
   });
   return {open(id=''){
     if(dlg.open)return;
-    library.replaceChildren();opt(library,'','新建玩法档案');
-    for(const row of host.library())opt(library,row.id,row.label);
-    library.value=Array.from(library.options).some(o=>o.value===id)?id:'';
+    refreshLibrary(id);
     origin=library.value;profile=snapshot(host.read(origin)||newProfile());edited=false;
     stepper.replaceChildren();for(const [i,s] of SECTIONS.entries())opt(stepper,String(i),(i+1)+' · '+s.title);
+    opt(stepper,String(intimacyPage),(intimacyPage+1)+' · '+intimacyTitle);
     opt(stepper,String(last),'预览并另存');
     api.open=false;apiConfig={...host.getApi()};refreshAPI();switchPage(0);dlg.showModal();
   }};

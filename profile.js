@@ -44,9 +44,12 @@ export function personaChoices(profile){
   const context=[answer(theme,SECTIONS[0],0),theme?.note,theme?.text].join(' ');
   return roles.find(([k])=>k.test(context))?.[1]??['初来乍到的外来者','身怀旧事的行家','表面普通、另有身份','带着任务来的人'];
 }
-export const INTIMACY_CHOICES=[
-  '建立信任后才亲近','重视情感连接','会主动表达好感','会先沟通彼此的界限','亲密不等于承诺','不主动推进亲密关系',
+export const INTIMACY_GROUPS=[
+  ['什么情况下会愿意靠近？',['建立信任后才亲近','重视情感连接','只有在双方明确表达意愿时','亲密不等于承诺']],
+  ['平时怎么表达好感？',['会主动表达好感','更擅长用行动表达','不主动推进亲密关系']],
+  ['怎样相处才舒服？',['会先沟通彼此的界限','想停下就停下','不把沉默当成同意']],
 ];
+const INTIMACY_CHOICES=INTIMACY_GROUPS.flatMap(([,choices])=>choices);
 function intimacySnapshot(value){
   const picks=Array.isArray(value?.picks)?value.picks:[];
   return {picks:INTIMACY_CHOICES.filter(x=>picks.includes(x)),note:trim(value?.note,1000)};
