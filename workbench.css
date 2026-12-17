@@ -1,5 +1,8 @@
 #psl-controls{display:flex;gap:.38rem;align-items:center;flex:0 0 auto;padding:.1rem 0 .28rem;max-width:100%;font-size:.84em}
-#psl-controls select{flex:0 1 auto;min-width:0;max-width:min(46%,15rem);padding:.22rem .42rem;border-radius:.45rem;color:var(--SmartThemeBodyColor);background:var(--SmartThemeBlurTintColor);border:1px solid var(--SmartThemeBorderColor)}
+#psl-controls .psl-picker-with-icon{display:inline-flex;align-items:center;min-width:0;max-width:min(100%,16.5rem);gap:.32rem}
+#psl-controls .psl-dragon-icon{display:flex;align-items:center;flex:none}
+#psl-controls .psl-dragon-icon svg{display:block;width:24px;height:24px}
+#psl-controls select{flex:0 1 auto;min-width:0;max-width:100%;padding:.22rem .42rem;border-radius:.45rem;color:var(--SmartThemeBodyColor);background:var(--SmartThemeBlurTintColor);border:1px solid var(--SmartThemeBorderColor)}
 #psl-dialog{
   --psl-ink:#34283b;--psl-dim:#5d5266;--psl-gold:#774535;--psl-edge:#ad98a6;--psl-control:#f8f1f4;
   box-sizing:border-box;color-scheme:light;color:var(--psl-ink)!important;background:#fbf7f0!important;border:1px solid #ad98a6;border-radius:20px;
