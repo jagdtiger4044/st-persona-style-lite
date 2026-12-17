@@ -3,8 +3,8 @@
   "loading_order": 50,
   "requires": [],
   "optional": [],
-  "js": "workbench-v143.js",
+  "js": "workbench-v144.js",
   "css": "workbench.css",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "单一玩法档案：先定题材和基调，再写主角与风格。支持按题 AI 起草、另存和模型拉取。"
 }
