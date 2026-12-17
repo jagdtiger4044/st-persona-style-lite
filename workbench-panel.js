@@ -1,5 +1,5 @@
-import {SECTIONS, personaChoices, newProfile, snapshot, partText, personaText, storyText, sectionMessages, isMulti, picked, INTIMACY_GROUPS} from './profile.js?v=1.4.2';
-import {listModels, generate} from './api-v130.js?v=1.4.2';
+import {SECTIONS, personaChoices, newProfile, snapshot, partText, personaText, storyText, sectionMessages, isMulti, picked, INTIMACY_GROUPS} from './profile.js?v=1.4.3';
+import {listModels, generate} from './api-v130.js?v=1.4.3';
 function el(tag, cls='',txt=''){
   const n=document.createElement(tag);if(cls)n.className=cls;if(txt)n.textContent=txt;return n;
 }
@@ -18,7 +18,7 @@ export function mountWorkbench(host){
   const dlg=el('dialog');dlg.id='psl-dialog';
   const shell=el('div','psl-shell'), header=el('div','psl-heading'), heading=el('div'), close=button('×','psl-close');
   close.setAttribute('aria-label','关闭');
-  heading.append(el('span','psl-kicker','玩法档案 · v1.4.2'),el('h2','','先定故事，再捏主角'),el('p','','题题可跳过。旧档案可以只改一题，再另存一份。'));
+  heading.append(el('span','psl-kicker','玩法档案 · v1.4.3'),el('h2','','先定故事，再捏主角'),el('p','','题题可跳过。旧档案可以只改一题，再另存一份。'));
   header.append(heading,close);
   const body=el('div','psl-body'), library=el('select'), libraryRow=el('div','psl-row'), stepper=el('select');
   library.setAttribute('aria-label','读取档案');stepper.setAttribute('aria-label','跳到某一题');
