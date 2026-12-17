@@ -1,5 +1,5 @@
-import {SECTIONS, personaChoices, newProfile, snapshot, partText, personaText, storyText, sectionMessages, isMulti, picked, INTIMACY_GROUPS} from './profile.js?v=1.4.0';
-import {listModels, generate} from './api-v130.js?v=1.4.0';
+import {SECTIONS, personaChoices, newProfile, snapshot, partText, personaText, storyText, sectionMessages, isMulti, picked, INTIMACY_GROUPS} from './profile.js?v=1.4.1';
+import {listModels, generate} from './api-v130.js?v=1.4.1';
 function el(tag, cls='',txt=''){
   const n=document.createElement(tag);if(cls)n.className=cls;if(txt)n.textContent=txt;return n;
 }
@@ -12,11 +12,13 @@ function opt(select,value,label){
 function field(label,input){
   const n=el('label','psl-field');n.append(el('strong','',label),input);return n;
 }
+// Compare normalized names without rewriting the spelling of existing profiles.
+const nameKey=value=>String(value??'').normalize('NFKC').replace(/[\u200B\uFEFF]/gu,'').trim().replace(/\s+/gu,' ').toLowerCase();
 export function mountWorkbench(host){
   const dlg=el('dialog');dlg.id='psl-dialog';
   const shell=el('div','psl-shell'), header=el('div','psl-heading'), heading=el('div'), close=button('×','psl-close');
   close.setAttribute('aria-label','关闭');
-  heading.append(el('span','psl-kicker','玩法档案 · v1.4.0'),el('h2','','先定故事，再捏主角'),el('p','','题题可跳过。旧档案可以只改一题，再另存一份。'));
+  heading.append(el('span','psl-kicker','玩法档案 · v1.4.1'),el('h2','','先定故事，再捏主角'),el('p','','题题可跳过。旧档案可以只改一题，再另存一份。'));
   header.append(heading,close);
   const body=el('div','psl-body'), library=el('select'), libraryRow=el('div','psl-row'), stepper=el('select');
   library.setAttribute('aria-label','读取档案');stepper.setAttribute('aria-label','跳到某一题');
@@ -35,9 +37,12 @@ export function mountWorkbench(host){
   const apiStatus=el('p','psl-sub');apiStatus.setAttribute('aria-live','polite');
   api.append(el('summary','','生成用 API'),field('来源',source),endpointField,field('API Key（仅在此标签页内存保留）',key),modelRow,field('模型 ID',model),apiStatus,el('p','psl-sub','只在点「拉取模型」或「AI 起草本题」时发请求。不会读取聊天、角色卡或世界书，也不改酒馆主聊天 API。'));
   const footer=el('div','psl-footer'), back=button('上一步'), next=button('下一步','psl-primary'), save=button('另存档案','psl-primary');
+  const newName=el('input');newName.maxLength=60;newName.placeholder='例如：慢热江湖';newName.autocomplete='off';
+  newName.required=true;
+  status.id='psl-save-status';newName.setAttribute('aria-describedby',status.id);
   const actions=el('div','psl-footer-side');actions.append(next,save);footer.append(back,actions);
   body.append(libraryRow,progress,card,api,status);shell.append(header,body,footer);dlg.append(shell);document.body.append(dlg);
-  let profile=newProfile(), page=0, busy=null, saving=false, edited=false, origin='', apiConfig;
+  let profile=newProfile(), page=0, busy=null, saving=false, edited=false, origin='', naming=false, apiConfig;
   const sessionKeys={google:'',custom:''};
   const loaded={google:[],custom:[]};
   const intimacyPage=SECTIONS.length, last=intimacyPage+1;
@@ -92,10 +97,18 @@ export function mountWorkbench(host){
     setAPILock(false);apiStatus.textContent='';
   }
   function switchPage(i){page=Math.max(0,Math.min(i,last));say();render();}
+  function loadDraft(){
+    origin=library.value;profile=snapshot(host.read(origin)||newProfile());edited=false;
+    newName.value='';naming=false;switchPage(0);
+  }
+  function returnToPreview(){
+    naming=false;switchPage(last);save.focus();
+  }
   function confirmSwitch(){
     return !edited || globalThis.confirm('这份改动还没另存，确定放弃吗？');
   }
   function dismiss(){
+    if(naming){returnToPreview();return;}
     if(saving||!confirmSwitch())return;
     cancelWork();dlg.close();
   }
@@ -129,17 +142,25 @@ export function mountWorkbench(host){
     library.replaceChildren();opt(library,'','新建玩法档案');
     for(const row of host.library())opt(library,row.id,row.label);
     library.value=Array.from(library.options).some(o=>o.value===id)?id:'';
-    remove.hidden=!library.value.startsWith('p:');
   }
   function render(){
     card.replaceChildren();stepper.value=String(page);
+    library.disabled=naming;stepper.hidden=api.hidden=naming;
+    remove.hidden=naming||!origin.startsWith('p:');
+    back.textContent=naming?'返回预览':'上一步';
+    save.textContent=naming?'确认另存':'另存档案';
     back.disabled=!page;next.hidden=page===last;save.hidden=page!==last;
     progress.textContent=page===last?'预览 · 确认后另存':'第 '+(page+1)+' / '+last+' 题 · '+(page===intimacyPage?intimacyTitle:SECTIONS[page].title);
     progress.style.setProperty('--psl-progress',100*(page+1)/(last+1)+'%');
+    if(naming){
+      progress.textContent='最后一步 · 给新档案命名';
+      newName.removeAttribute('aria-invalid');
+      card.append(field('新档案名称',newName),el('p','psl-sub','请用一个未被占用的名称。另存后，当前聊天仍沿用原来的设置。'));
+      newName.focus();newName.select();
+      return;
+    }
     if(page===last){
-      const name=el('input');name.value=profile.name;name.maxLength=60;name.placeholder='例如：慢热江湖';
-      name.addEventListener('input',()=>{profile.name=name.value;edited=true;});
-      card.append(el('h3','','预览整份档案'),field('档案名称',name));
+      card.append(el('h3','','预览整份档案'));
       const summary=el('div','psl-summary');
       for(const [label,value] of [['主角人设',profile.personaMode==='card'?'跟卡，不注入玩家人设':personaText(profile)||'沿用酒馆人设'],['故事偏好',storyText(profile)||'不追加故事风格']]){
         const block=el('section');block.append(el('strong','',label),el('div','',value));summary.append(block);
@@ -203,7 +224,7 @@ export function mountWorkbench(host){
   }
   library.addEventListener('change',()=>{
     if(!confirmSwitch()){library.value=origin;return;}
-    cancelWork();origin=library.value;remove.hidden=!origin.startsWith('p:');profile=snapshot(host.read(origin)||newProfile());edited=false;switchPage(0);
+    cancelWork();loadDraft();
   });
   remove.addEventListener('click',()=>{
     if(saving||!origin.startsWith('p:'))return;
@@ -211,20 +232,41 @@ export function mountWorkbench(host){
     if(!original){say('这个档案已不在库中。',true);return;}
     if(!globalThis.confirm('将「'+original.name+'」从玩法档案库删除？已应用的聊天保持原样，酒馆人设不会删除。'+(edited?' 本次未另存的改动也会放弃。':'')))return;
     try{
-      host.remove(origin);cancelWork();refreshLibrary();origin='';profile=newProfile();edited=false;switchPage(0);
+      host.remove(origin);cancelWork();refreshLibrary();loadDraft();
       say('已从档案库移除。已应用的聊天不变。');
     }catch(e){say(e.message,true);}
   });
   stepper.addEventListener('change',()=>{cancelWork();switchPage(Number(stepper.value));});
   close.addEventListener('click',dismiss);
   dlg.addEventListener('cancel',e=>{e.preventDefault();dismiss();});
-  back.addEventListener('click',()=>{cancelWork();switchPage(page-1);});
+  back.addEventListener('click',()=>{if(naming){returnToPreview();return;}cancelWork();switchPage(page-1);});
   next.addEventListener('click',()=>{cancelWork();switchPage(page+1);});
+  newName.addEventListener('input',()=>{newName.removeAttribute('aria-invalid');say();});
+  newName.addEventListener('keydown',e=>{
+    if(e.key!=='Enter')return;
+    e.stopPropagation();
+    if(e.isComposing||e.keyCode===229)return;
+    e.preventDefault();
+    if(!e.repeat)save.click();
+  });
+  function nameError(message){
+    say(message,true);newName.setAttribute('aria-invalid','true');newName.focus();newName.select();
+  }
   save.addEventListener('click',()=>{
+    if(saving||!dlg.open||page!==last)return;
     const data=snapshot(profile);
-    if(!data.name){say('请填一个档案名称。',true);return;}
     if(data.personaMode==='custom'&&!personaText(data)){say('请补主角正文，或把人设选为「沿用酒馆人设」或「跟卡」。',true);return;}
     if(!storyText(data)&&data.personaMode==='native'){say('至少选一个故事方向，或设置主角人设。',true);return;}
+    if(!naming){cancelWork();naming=true;say();render();return;}
+    data.name=newName.value.trim();
+    const candidate=nameKey(data.name);
+    if(!candidate)return nameError('请填写新档案名称。');
+    if(data.name.length>newName.maxLength)return nameError('档案名称最多 60 个字符。');
+    if(origin&&candidate===nameKey(profile.name))return nameError('新名称不能与来源相同，请换个名字。');
+    // Read the live library at confirmation, not the options from when the dialog opened.
+    if(host.library().some(row=>row.id.startsWith('p:')&&nameKey(row.label)===candidate)){
+      return nameError('档案库中已有这个名称，请换个名字。');
+    }
     saving=true;save.disabled=true;
     try{host.save(data);edited=false;cancelWork();dlg.close();}
     catch(e){say(e.message,true);}
@@ -233,10 +275,9 @@ export function mountWorkbench(host){
   return {open(id=''){
     if(dlg.open)return;
     refreshLibrary(id);
-    origin=library.value;profile=snapshot(host.read(origin)||newProfile());edited=false;
     stepper.replaceChildren();for(const [i,s] of SECTIONS.entries())opt(stepper,String(i),(i+1)+' · '+s.title);
     opt(stepper,String(intimacyPage),(intimacyPage+1)+' · '+intimacyTitle);
     opt(stepper,String(last),'预览并另存');
-    api.open=false;apiConfig={...host.getApi()};refreshAPI();switchPage(0);dlg.showModal();
+    api.open=false;apiConfig={...host.getApi()};refreshAPI();loadDraft();dlg.showModal();
   }};
 }
